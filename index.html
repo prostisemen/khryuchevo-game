@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Хрючево — Поймай мышь</title>
+  <style>
+    :root{
+      --bg:#0f0f12;--card:#17171c;--text:#e8e8ef;--muted:#a3a3b2;--accent:#ffce3a;--bad:#ff6b6b;--good:#73ffa0;
+      --line:#24242a;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Arial}
+    .wrap{max-width:720px;margin:0 auto;padding:16px 16px 120px}
+    .title{font-weight:900;font-size:22px}
+    .muted{color:var(--muted)}
+    .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .pill{display:inline-flex;gap:6px;align-items:center;background:#1b1b22;border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:12px}
+    .card{background:linear-gradient(180deg,#1a1a21,#111117);border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:16px}
+    .btn{border:none;border-radius:16px;padding:12px 14px;font-weight:800;cursor:pointer;user-select:none}
+    .btn:active{transform:scale(.98)}
+    .btn-primary{background:linear-gradient(180deg,#ffd85b,#ffbe1a);color:#1a1200}
+    .btn-ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+    .grid{margin-top:12px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .cell{position:relative;aspect-ratio:1/1;border-radius:14px;background:#141418;border:1px solid var(--line);overflow:hidden}
+    .cell .label{position:absolute;left:6px;top:6px;font-size:11px;color:#777}
+    .entity{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;animation:pop .1s ease}
+    .entity.mouse{cursor:pointer}
+    .entity.obstacle{filter:grayscale(.2);opacity:.9}
+    .entity.boss{font-size:40px}
+    @keyframes pop{from{transform:scale(.8);opacity:.1}to{transform:scale(1);opacity:1}}
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+    .stat{background:#141418;border:1px solid var(--line);border-radius:12px;padding:8px}
+    .k{font-size:12px;color:var(--muted)}
+    .v{font-size:18px;font-weight:800}
+    .bars{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+    .bar{background:#141418;border:1px solid var(--line);border-radius:12px;padding:8px}
+    .bar .name{font-size:12px;color:var(--muted);margin-bottom:6px}
+    .bar .track{height:10px;background:#101014;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+    .bar .fill{height:100%;background:linear-gradient(90deg,#43ff88,#ffd85b);width:50%}
+    .hot .fill{background:linear-gradient(90deg,#ffd85b,#ff6b6b)}
+    .invent{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+    .slot{background:#141418;border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center}
+    .slot .ico{font-size:22px}
+    .slot .name{font-size:12px}
+    .slot .cd{font-size:11px;color:var(--muted);margin-top:4px}
+    .slot.active{outline:2px solid #ffd85b}
+    .overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px}
+    .modal{max-width:720px;width:100%;background:#141418;border:1px solid var(--line);border-radius:18px;padding:16px}
+    .mode-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}
+    .mode{background:#17171c;border:1px solid var(--line);border-radius:14px;padding:12px}
+    .footer{position:fixed;inset:auto 0 0 0;background:linear-gradient(0deg,rgba(0,0,0,.6),transparent);padding:16px}
+    .bar-actions{max-width:720px;margin:0 auto;display:flex;gap:10px}
+    .bar-actions .btn{flex:1}
+    .toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:#1b1b22;border:1px solid var(--line);border-radius:999px;padding:8px 12px;font-size:13px;color:var(--text);display:none}
+    .sm{font-size:12px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="row" style="justify-content:space-between">
+      <div class="title">🐭 Хрючево — поймай мышь</div>
+      <div class="pill">WebApp</div>
+    </div>
+
+    <div class="card" id="hud">
+      <div class="row" style="justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="muted">Появляются мыши — лови. Следи за <b>Чистотой</b> и не перегрей <b>Плиту</b>.</div>
+          <div class="muted sm">Режим: <span id="modeName">—</span></div>
+        </div>
+        <div class="row">
+          <button class="btn btn-ghost" id="btnMenu">Меню</button>
+          <button class="btn btn-ghost" id="btnRestart">Рестарт</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="k">Очки</div><div class="v" id="vScore">0</div></div>
+        <div class="stat"><div class="k">Комбо</div><div class="v" id="vCombo">x1.0</div></div>
+        <div class="stat"><div class="k">Точность</div><div class="v" id="vAcc">100%</div></div>
+        <div class="stat"><div class="k">Время</div><div class="v" id="vTime">60.0</div></div>
+      </div>
+
+      <div class="bars">
+        <div class="bar">
+          <div class="name">Чистота кухни</div>
+          <div class="track"><div class="fill" id="barClean" style="width:100%"></div></div>
+        </div>
+        <div class="bar hot">
+          <div class="name">Жара плиты</div>
+          <div class="track"><div class="fill" id="barHeat" style="width:10%"></div></div>
+        </div>
+      </div>
+
+      <div class="invent" id="inventory">
+        <!-- 4 предмета -->
+        <div class="slot" data-item="glue"><div class="ico">🪤</div><div class="name">Клеевая</div><div class="cd" id="cd-glue">Готово</div></div>
+        <div class="slot" data-item="bait"><div class="ico">🧀</div><div class="name">Приманка</div><div class="cd" id="cd-bait">Готово</div></div>
+        <div class="slot" data-item="cat"><div class="ico">🐈</div><div class="name">Кошка</div><div class="cd" id="cd-cat">Готово</div></div>
+        <div class="slot" data-item="fum"><div class="ico">🧯</div><div class="name">Фумигатор</div><div class="cd" id="cd-fum">Готово</div></div>
+      </div>
+
+      <div class="grid" id="grid">
+        <!-- 9 ячеек -->
+      </div>
+    </div>
+
+    <div class="muted sm" style="margin-top:10px">Подсказка: серия без промахов даёт x1.5 → x2 → x3, но промах — минус чистота.</div>
+  </div>
+
+  <div class="footer">
+    <div class="bar-actions">
+      <button class="btn btn-ghost" id="btnShare">Отправить рекорд боту</button>
+      <button class="btn btn-primary" id="btnStart">Старт</button>
+    </div>
+  </div>
+
+  <!-- Меню -->
+  <div class="overlay" id="dlgMenu">
+    <div class="modal">
+      <div class="title">Выбор режима</div>
+      <div class="mode-grid">
+        <div class="mode">
+          <b>Classic</b> — 60 сек. Набери как можно больше очков или свали босса до конца таймера.
+          <div style="margin-top:8px"><button class="btn btn-primary" data-mode="classic">Играть</button></div>
+        </div>
+        <div class="mode">
+          <b>Chef Rush</b> — доберись до 100 очков как можно быстрее. Считается лучшее время.
+          <div style="margin-top:8px"><button class="btn btn-primary" data-mode="rush">Играть</button></div>
+        </div>
+        <div class="mode">
+          <b>SanPiN Raid</b> — держи чистоту ≥80% до конца рейда, промахи её съедают.
+          <div style="margin-top:8px"><button class="btn btn-primary" data-mode="raid">Играть</button></div>
+        </div>
+        <div class="mode">
+          <b>Endless</b> — бесконечка с нарастающей сложностью. Рекорд — число волн.
+          <div style="margin-top:8px"><button class="btn btn-primary" data-mode="endless">Играть</button></div>
+        </div>
+      </div>
+      <div class="muted sm" style="margin-top:10px">
+        Сложность: <b>Норм</b>. Предметы: Клеевая, Приманка, Кошка, Фумигатор. Хаптики Telegram включены.
+      </div>
+      <div style="margin-top:10px"><button class="btn btn-ghost" id="closeMenu">Закрыть</button></div>
+    </div>
+  </div>
+
+  <!-- Итоги -->
+  <div class="overlay" id="dlgEnd">
+    <div class="modal">
+      <div class="title">Итоги</div>
+      <div id="endStats" style="margin-top:8px"></div>
+      <div style="margin-top:12px" class="row">
+        <button class="btn btn-ghost" id="btnEndMenu">Меню</button>
+        <button class="btn btn-primary" id="btnEndRestart">Ещё раз</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // --- Telegram WebApp init ---
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor('#17171c'); tg.setBackgroundColor('#0f0f12'); }catch(e){} }
+
+    // --- Helpers ---
+    const $ = s => document.querySelector(s);
+    const $$ = s => Array.from(document.querySelectorAll(s));
+    const clamp = (v,min,max)=> Math.max(min, Math.min(max,v));
+    const rnd = (a,b)=> Math.floor(Math.random()*(b-a+1))+a;
+    const chance = p => Math.random() < p;
+    const now = ()=> performance.now();
+
+    function buzz(type='light'){
+      if (!tg || !tg.HapticFeedback) return;
+      try{
+        if (type==='light') tg.HapticFeedback.impactOccurred('light');
+        else if (type==='success') tg.HapticFeedback.notificationOccurred('success');
+        else if (type==='warning') tg.HapticFeedback.notificationOccurred('warning');
+        else tg.HapticFeedback.impactOccurred('medium');
+      }catch(e){}
+    }
+    function toast(msg,ms=1200){
+      const t = $('#toast'); t.textContent = msg; t.style.display='block';
+      setTimeout(()=> t.style.display='none', ms);
+    }
+
+    // --- Grid init ---
+    const grid = $('#grid');
+    const cells = [];
+    for (let i=0;i<9;i++){
+      const c = document.createElement('div');
+      c.className='cell';
+      const lab = document.createElement('div'); lab.className='label'; lab.textContent = i+1;
+      c.appendChild(lab);
+      grid.appendChild(c);
+      cells.push(c);
+    }
+
+    // --- Game state ---
+    const DIFF = 'normal'; // по умолчанию
+    const MODES = { classic:'Classic', rush:'Chef Rush', raid:'SanPiN Raid', endless:'Endless' };
+
+    const MICE = [
+      { id:'gray',   emoji:'🐭', score:1,  life:900,  speed:1.0, effect:null },
+      { id:'white',  emoji:'🐁', score:3,  life:700,  speed:1.2, effect:null },
+      { id:'gold',   emoji:'🐹', score:5,  life:800,  speed:1.0, effect:{ time:+2 } },
+      { id:'fast',   emoji:'🐀💨', score:10, life:500, speed:1.6, effect:null, rare:true }
+    ];
+    const OBST = [
+      { id:'plate', emoji:'🍽️', penalty:5 },
+      { id:'pot',   emoji:'🍲', penalty:5 }
+    ];
+
+    const BOSS = { id:'boss', emoji:'🐀👑', score:20, steps:4, stepLife:650 };
+
+    const INV = {
+      glue: { name:'Клеевая',  cd:20, dur:10, active:false, left:0, onUse(){ state.glueActive = true; state.glueUntil = state.t + INV.glue.dur*1000; } },
+      bait: { name:'Приманка', cd:18, dur:8,  active:false, left:0, onUse(){ state.baitUntil = state.t + INV.bait.dur*1000; } },
+      cat:  { name:'Кошка',    cd:0,  dur:0,  active:true,  left:0, onUse(){ toast('Кошка на посту'); } },
+      fum:  { name:'Фумигатор',cd:15, dur:3,  active:false, left:0, onUse(){ state.slowUntil = state.t + INV.fum.dur*1000; } },
+    };
+
+    const state = {
+      running:false, mode:'classic',
+      t:0, nextSpawn:0, spawnGap:1100, // мс между спавнами
+      timeLeft:60.0, // сек
+      score:0, best:{}, waves:0,
+      hits:0, taps:0, combo:0, mult:1.0,
+      clean:100, heat:10,
+      glueActive:false, glueUntil:0, baitUntil:0, slowUntil:0,
+      boss:null, bossStep:0, bossUntil:0,
+    };
+
+    // --- UI refs ---
+    const vScore=$('#vScore'), vCombo=$('#vCombo'), vAcc=$('#vAcc'), vTime=$('#vTime');
+    const barClean=$('#barClean'), barHeat=$('#barHeat'), modeName=$('#modeName');
+
+    // --- Inventory UI & logic ---
+    $$('#inventory .slot').forEach(el=>{
+      el.addEventListener('click', ()=>{
+        const key = el.dataset.item;
+        useItem(key);
+      });
+    });
+
+    function setCD(key, sec){
+      const el = document.getElementById('cd-'+key);
+      if (sec<=0){ el.textContent='Готово'; return; }
+      el.textContent = sec.toFixed(0)+'с';
+    }
+
+    const cds = { glue:0, bait:0, cat:0, fum:0 };
+    function useItem(key){
+      // if on cooldown
+      if (cds[key] > 0) { toast('КД ещё '+cds[key].toFixed(0)+'с'); return; }
+      if (key==='glue'){ INV.glue.onUse(); cds.glue = INV.glue.cd; toast('Клеевая активна'); }
+      if (key==='bait'){ INV.bait.onUse(); cds.bait = INV.bait.cd; toast('Приманка активна'); }
+      if (key==='cat'){  // пассивка: авто-лов раз в 6–8 сек
+        cds.cat = 0; toast('Кошка работает'); 
+      }
+      if (key==='fum'){ INV.fum.onUse(); cds.fum = INV.fum.cd; toast('Дым пошёл, мыши замедлены'); }
+      buzz('light');
+    }
+
+    // --- Menu / Start / Restart ---
+    const dlgMenu = $('#dlgMenu'), dlgEnd = $('#dlgEnd');
+    $('#btnMenu').onclick = () => { dlgMenu.style.display='flex'; };
+    $('#closeMenu').onclick = () => { dlgMenu.style.display='none'; };
+    $('#btnStart').onclick = startRecommended;
+    $('#btnRestart').onclick = ()=> start(state.mode);
+    $('#btnEndRestart').onclick = ()=> { dlgEnd.style.display='none'; start(state.mode); };
+    $('#btnEndMenu').onclick = ()=> { dlgEnd.style.display='none'; dlgMenu.style.display='flex'; };
+
+    $$('#dlgMenu [data-mode]').forEach(b=>{
+      b.onclick = ()=> { dlgMenu.style.display='none'; start(b.dataset.mode); };
+    });
+
+    function startRecommended(){ dlgMenu.style.display='flex'; }
+
+    // --- Entities in cells ---
+    const entities = new Map(); // cellIndex -> { type:'mouse'|'obst'|'boss', id, until, data }
+    function clearEntities(){
+      entities.clear();
+      cells.forEach(c=> c.innerHTML = '<div class="label"></div>' + c.querySelector('.label').outerHTML);
+      // restore labels
+      cells.forEach((c,i)=>{ c.querySelector('.label').textContent = (i+1); });
+    }
+    function placeEntity(cellIdx, cls, emoji){
+      const d = document.createElement('div');
+      d.className = 'entity '+cls;
+      d.textContent = emoji;
+      cells[cellIdx].appendChild(d);
+      return d;
+    }
+
+    // --- Click handling ---
+    cells.forEach((c,i)=>{
+      c.addEventListener('click', (ev)=>{
+        if (!state.running) return;
+        state.taps++;
+
+        // heat up a bit on every click; extra on lower row (как будто "плита")
+        state.heat = clamp(state.heat + (i>=6?3:1.5), 0, 100);
+
+        const ent = entities.get(i);
+        if (!ent){ // miss
+          onMiss();
+          return;
+        }
+
+        if (ent.type==='mouse'){
+          onCatch(ent, i);
+        } else if (ent.type==='obst'){
+          // penalty
+          state.score = Math.max(0, state.score - ent.penalty);
+          state.clean = clamp(state.clean - 8, 0, 100);
+          buzz('warning'); toast('Ай! Это посуда: -5 очков');
+          removeEntity(i);
+        } else if (ent.type==='boss'){
+          // need to hit boss multiple steps
+          ent.hitSteps = (ent.hitSteps||0)+1;
+          buzz('light');
+          if (ent.hitSteps>=BOSS.steps){
+            state.score += BOSS.score;
+            state.clean = clamp(state.clean + 10, 0, 100);
+            toast('Босс пойман! +'+BOSS.score);
+            removeEntity(i);
+            state.boss=null;
+          } else {
+            // move boss to another cell
+            const next = pickFreeCell(i);
+            moveEntity(i,next,ent, BOSS.stepLife());
+          }
+          state.hits++;
+          updateCombo(true);
+        }
+      });
+    });
+
+    function onMiss(){
+      state.clean = clamp(state.clean - 5, 0, 100);
+      updateCombo(false);
+      buzz('warning');
+    }
+    function onCatch(ent, idx){
+      state.hits++;
+      let s = ent.score * state.mult;
+      s = Math.round(s);
+      state.score += s;
+      // effects
+      if (ent.effect && ent.effect.time) { state.timeLeft += ent.effect.time; }
+      // glue passive auto
+      removeEntity(idx);
+      buzz('light');
+      updateCombo(true);
+    }
+    function updateCombo(hit){
+      if (hit){
+        state.combo++;
+      } else {
+        state.combo = 0;
+      }
+      // tiers
+      if (state.combo>=20) state.mult = 3.0;
+      else if (state.combo>=10) state.mult = 2.0;
+      else if (state.combo>=5)  state.mult = 1.5;
+      else state.mult = 1.0;
+    }
+
+    function removeEntity(idx){
+      entities.delete(idx);
+      const e = cells[idx].querySelector('.entity');
+      if (e) e.remove();
+    }
+    function moveEntity(from,to,ent,life){
+      removeEntity(from);
+      entities.set(to, ent);
+      ent.until = state.t + (life||600);
+      placeEntity(to, ent.cls, ent.emoji);
+    }
+
+    function pickFreeCell(exclude=-1){
+      const free = [];
+      for (let i=0;i<9;i++){
+        if (i===exclude) continue;
+        if (!entities.get(i)) free.push(i);
+      }
+      if (!free.length) return rnd(0,8);
+      return free[rnd(0,free.length-1)];
+    }
+
+    // --- Spawn logic ---
+    function spawn(){
+      // escalate spawn rate and difficulty
+      const slowFactor = state.slowUntil>state.t ? 0.6 : 1.0;
+      const baseGap = state.mode==='endless' ? 1000 : 1100;
+      const accel = Math.max(0.6, 1 - ( (state.mode==='endless'? state.waves/50 : (60-state.timeLeft)/90) ));
+      state.spawnGap = baseGap * accel * slowFactor;
+
+      // boss chance
+      if (!state.boss && chance( state.mode==='classic' ? 0.08 : state.mode==='endless' ? 0.05 : 0.06 )){
+        // spawn boss as entity that must be hit multiple times
+        const idx = pickFreeCell();
+        const ent = { type:'boss', cls:'boss', emoji:BOSS.emoji };
+        entities.set(idx, ent);
+        ent.until = state.t + BOSS.stepLife;
+        ent.hitSteps = 0;
+        placeEntity(idx,'boss',BOSS.emoji);
+        state.boss = true;
+        return;
+      }
+
+      // decide obstacle or mice (more mice than obstacles)
+      if (chance(0.18)){ // obstacle
+        const o = OBST[rnd(0,OBST.length-1)];
+        const idx = pickFreeCell();
+        const ent = { type:'obst', cls:'obstacle', emoji:o.emoji, penalty:o.penalty, until:state.t + 1200 };
+        entities.set(idx, ent);
+        placeEntity(idx,'obstacle',o.emoji);
+        return;
+      }
+
+      // mice, maybe multiple
+      const waves = 1 + (chance(0.15)?1:0) + (state.mode==='endless' && chance(0.15) ? 1:0);
+      for (let k=0;k<waves;k++){
+        const idx = pickFreeCell();
+        const m = pickMouse();
+        const ent = { type:'mouse', cls:'mouse', emoji:m.emoji, score:m.score, effect:m.effect, until:state.t + lifeWithSpeed(m) };
+        entities.set(idx, ent);
+        placeEntity(idx,'mouse',m.emoji);
+      }
+    }
+
+    function pickMouse(){
+      const roll = Math.random();
+      let goldBoost = (state.baitUntil>state.t) ? 0.12 : 0.0;
+      if (roll < 0.55) return MICE[0];
+      if (roll < 0.85) return MICE[1];
+      if (roll < 0.95 + goldBoost) return MICE[2];
+      return MICE[3];
+    }
+    function lifeWithSpeed(m){
+      let life = m.life;
+      if (state.slowUntil>state.t) life *= 1.6;
+      if (m.speed>1) life = Math.max(350, life / m.speed);
+      return life;
+    }
+
+    // --- Loop ---
+    let rafId = 0, lastT=0, spawnAcc=0, catAcc=0, waveAcc=0, cdAcc=0, heatCoolAcc=0;
+    function loop(t){
+      rafId = requestAnimationFrame(loop);
+      if (!lastT) lastT = t;
+      const dt = t - lastT; lastT = t;
+      state.t = t;
+
+      if (!state.running) return;
+
+      // timers
+      if (state.mode!=='endless'){
+        state.timeLeft -= dt/1000;
+        if (state.timeLeft<=0) { endGame(); return; }
+      } else {
+        // count waves every 10s
+        waveAcc += dt;
+        if (waveAcc>=10000){ waveAcc = 0; state.waves++; }
+      }
+
+      // spawn
+      spawnAcc += dt;
+      if (spawnAcc >= state.spawnGap){
+        spawnAcc = 0; spawn();
+      }
+
+      // entities expiry
+      entities.forEach((ent,idx)=>{
+        if (ent.until && t >= ent.until){
+          // missed entity
+          if (ent.type==='mouse'){
+            state.clean = clamp(state.clean - 4, 0, 100);
+          }
+          removeEntity(idx);
+        }
+      });
+
+      // passive: glue (20% авто-лов)
+      if (state.glueActive && state.glueUntil<=t){ state.glueActive=false; }
+      if (state.glueActive){
+        entities.forEach((ent,idx)=>{
+          if (ent.type==='mouse' && chance(0.20*dt/500)){ // нормируем шанс
+            onCatch(ent, idx);
+          }
+        });
+      }
+
+      // passive: cat (ловит 1 мышь раз в 6–8 сек)
+      catAcc += dt;
+      const catPeriod = 6500 + (rnd(0,1500));
+      if (catAcc >= catPeriod){
+        catAcc = 0;
+        // find any mouse
+        for (const [idx,ent] of entities){
+          if (ent.type==='mouse'){ onCatch(ent, idx); toast('Кошка поймала мышь'); break; }
+        }
+      }
+
+      // cooldowns UI
+      cdAcc += dt;
+      if (cdAcc >= 200){
+        cdAcc = 0;
+        for (const k of Object.keys(cds)){
+          if (cds[k]>0){ cds[k]-=0.2; if (cds[k]<0) cds[k]=0; }
+          setCD(k, cds[k]);
+        }
+      }
+
+      // heat cool down
+      heatCoolAcc += dt;
+      if (heatCoolAcc>=250){
+        heatCoolAcc = 0;
+        state.heat = clamp(state.heat - 1.2, 0, 100);
+        if (state.heat>=90){ // overheat penalty
+          // temporarily blur bottom row: emulate "плиту" дымом — убираем клики попаданий (по сути штраф чистоты)
+          if (chance(0.15)) state.clean = clamp(state.clean - 2, 0, 100);
+        }
+      }
+
+      // SanPiN Raid fail condition
+      if (state.mode==='raid' && state.clean < 80){
+        // можем продолжать играть, но победы не будет; просто визуально
+      }
+
+      // Rush win condition
+      if (state.mode==='rush' && state.score >= 100){
+        endGame(true); return;
+      }
+
+      // UI
+      renderHUD();
+    }
+
+    function renderHUD(){
+      vScore.textContent = state.score.toFixed(0);
+      const acc = state.taps ? Math.round(100*state.hits/state.taps) : 100;
+      vAcc.textContent = acc+'%';
+      vCombo.textContent = 'x'+state.mult.toFixed(1);
+      vTime.textContent = state.mode==='endless' ? (state.waves+' волны') : state.timeLeft.toFixed(1);
+      barClean.style.width = state.clean+'%';
+      barHeat.style.width = state.heat+'%';
+      modeName.textContent = MODES[state.mode];
+    }
+
+    // --- Start / End ---
+    function start(mode){
+      state.mode = mode||'classic';
+      state.running = true;
+      state.t = 0; lastT=0; spawnAcc=0; catAcc=0; waveAcc=0; cdAcc=0; heatCoolAcc=0;
+      state.score = 0; state.hits = 0; state.taps = 0; state.combo = 0; state.mult=1.0;
+      state.clean = 100; state.heat = 10;
+      state.glueActive=false; state.glueUntil=0; state.baitUntil=0; state.slowUntil=0;
+      state.boss=null; state.waves=0;
+
+      // timers
+      state.timeLeft = (mode==='classic'?60:(mode==='raid'?75:(mode==='rush'?120:Infinity)));
+
+      // reset cds
+      cds.glue=0; cds.bait=0; cds.cat=0; cds.fum=0;
+      setCD('glue',0); setCD('bait',0); setCD('cat',0); setCD('fum',0);
+
+      clearEntities();
+      renderHUD();
+      if (!rafId) rafId = requestAnimationFrame(loop);
+      toast('Удачи, шеф!');
+    }
+
+    function endGame(forceWin=false){
+      state.running = false;
+      // result info
+      const acc = state.taps ? Math.round(100*state.hits/state.taps) : 100;
+      const win = forceWin || (
+        state.mode==='classic' ? true :
+        state.mode==='raid' ? (state.clean>=80) :
+        state.mode==='endless' ? true :
+        false
+      );
+
+      // save best
+      const key = 'kh_mouse_best';
+      const best = JSON.parse(localStorage.getItem(key) || '{}');
+      let label='';
+      if (state.mode==='rush'){
+        // best time to 100
+        if (win){
+          const timeUsed = 120 - state.timeLeft;
+          const prev = best.rush==null? Infinity : best.rush;
+          if (timeUsed < prev){ best.rush = timeUsed; label = `Новый рекорд времени: ${timeUsed.toFixed(1)}с`; }
+        }
+      } else if (state.mode==='endless'){
+        const prev = best.endless==null? 0 : best.endless;
+        if (state.waves > prev){ best.endless = state.waves; label = `Новый рекорд волн: ${state.waves}`; }
+      } else {
+        const prev = best[state.mode]==null? 0 : best[state.mode];
+        if (state.score > prev){ best[state.mode] = state.score; label = `Новый рекорд: ${state.score}`; }
+      }
+      localStorage.setItem(key, JSON.stringify(best));
+
+      // show end dialog
+      const stats = `
+        <div class="row"><div class="pill">Режим: <b>${MODES[state.mode]}</b></div> ${win?'<div class="pill" style="background:#143; border-color:#264">Успех</div>':'<div class="pill" style="background:#311; border-color:#622">Не выполнено</div>'}</div>
+        <ul>
+          <li>Очки: <b>${state.score.toFixed(0)}</b></li>
+          ${state.mode==='endless' ? `<li>Волны: <b>${state.waves}</b></li>`:''}
+          <li>Точность: <b>${state.taps?Math.round(100*state.hits/state.taps):100}%</b></li>
+          <li>Серия множителя: <b>${state.mult.toFixed(1)}x</b></li>
+          <li>Чистота: <b>${state.clean.toFixed(0)}%</b></li>
+          ${state.mode!=='endless'? `<li>Осталось времени: <b>${Math.max(0,state.timeLeft).toFixed(1)}с</b></li>`:''}
+        </ul>
+        ${label? `<div class="pill">${label}</div>`:''}
+        <div style="margin-top:8px" class="muted sm">Рекорды: ${JSON.stringify(best)}</div>
+        <div style="margin-top:10px"><button class="btn btn-ghost" id="btnSend">Отправить результат боту</button></div>
+      `;
+      $('#endStats').innerHTML = stats;
+      dlgEnd.style.display='flex';
+
+      // attach once
+      setTimeout(()=>{
+        const b = $('#btnSend');
+        if (b) b.onclick = sendToBot;
+      },0);
+
+      buzz(win?'success':'warning');
+    }
+
+    // --- Send data to bot ---
+    function sendToBot(){
+      const payload = {
+        type:'khryuchevo_mouse_result',
+        mode: state.mode,
+        score: Math.round(state.score),
+        accuracy: state.taps? Math.round(100*state.hits/state.taps) : 100,
+        waves: state.waves,
+        timeLeft: state.timeLeft,
+        ts: Date.now()
+      };
+      try {
+        if (tg && tg.sendData){
+          tg.sendData(JSON.stringify(payload));
+          toast('Отправлено боту');
+          buzz('success');
+        } else {
+          navigator.clipboard.writeText(JSON.stringify(payload));
+          toast('Скопировано — вставь боту');
+        }
+      } catch(e){
+        toast('Не удалось отправить');
+      }
+    }
+
+    // --- Buttons ---
+    $('#btnShare').onclick = sendToBot;
+
+    // --- Auto open menu on load ---
+    dlgMenu.style.display='flex';
+    renderHUD();
+  </script>
+</body>
+</html>
